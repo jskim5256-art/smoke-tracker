@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>흡연 트래커</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f8; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+    .card { background: white; border-radius: 16px; padding: 24px; width: 100%; max-width: 400px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); text-align: center; box-sizing: border-box; }
+    h1 { font-size: 20px; margin-top: 0; color: #333; }
+    .record-btn { background: #ff4757; color: white; border: none; width: 140px; height: 140px; border-radius: 50%; font-size: 18px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 16px rgba(255, 71, 87, 0.4); margin: 20px 0; transition: transform 0.1s; }
+    .record-btn:active { transform: scale(0.95); }
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
+    .stat-box { background: #f8f9fa; border-radius: 12px; padding: 12px; text-align: center; }
+    .stat-label { font-size: 13px; color: #666; margin-bottom: 4px; }
+    .stat-value { font-size: 20px; font-weight: bold; color: #1e90ff; }
+    .interval-box { background: #eef2ff; border-radius: 12px; padding: 14px; margin-bottom: 20px; font-size: 14px; color: #4338ca; }
+    .log-list { text-align: left; max-height: 180px; overflow-y: auto; border-top: 1px solid #eee; padding-top: 12px; font-size: 13px; color: #555; }
+    .log-item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
+    .btn-clear { background: none; border: none; color: #999; font-size: 12px; margin-top: 15px; cursor: pointer; text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h1>흡연 기록기</h1>
+  
+  <button class="record-btn" onclick="addRecord()">지금 피움</button>
+
+  <div class="interval-box" id="intervalText">마지막 기록 없음</div>
+
+  <div class="stats-grid">
+    <div class="stat-box">
+      <div class="stat-label">오늘 흡연량</div>
+      <div class="stat-value"><span id="todayCount">0</span>개비</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">이번 달 흡연량</div>
+      <div class="stat-value"><span id="monthCount">0</span>개비</div>
+    </div>
+  </div>
+
+  <div style="font-size: 14px; font-weight: bold; text-align: left; margin-bottom: 8px;">최근 기록</div>
+  <div class="log-list" id="logList"></div>
+
+  <button class="btn-clear" onclick="clearData()">전체 데이터 초기화</button>
+</div>
+
+<script>
+  function getLogs() {
+    return JSON.parse(localStorage.getItem('smoking_logs') || '[]');
+  }
+
+  function saveLogs(logs) {
+    localStorage.setItem('smoking_logs', JSON.stringify(logs));
+  }
+
+  function addRecord() {
+    const now = new Date();
+    const logs = getLogs();
+    logs.unshift(now.toISOString());
+    saveLogs(logs);
+    updateUI();
+  }
+
+  function formatTime(dateStr) {
+    const d = new Date(dateStr);
+    const month = (d.getMonth() + 1).toString().padStart(2, '0');
+    const day = d.getDate().toString().padStart(2, '0');
+    const hours = d.getHours().toString().padStart(2, '0');
+    const minutes = d.getMinutes().toString().padStart(2, '0');
+    return `${month}/${day} ${hours}:${minutes}`;
+  }
+
+  function updateUI() {
+    const logs = getLogs();
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+    const monthStr = now.toISOString().slice(0, 7);
+
+    // 오늘 / 이번 달 통계
+    const todayLogs = logs.filter(l => l.startsWith(todayStr));
+    const monthLogs = logs.filter(l => l.startsWith(monthStr));
+
+    document.getElementById('todayCount').textContent = todayLogs.length;
+    document.getElementById('monthCount').textContent = monthLogs.length;
+
+    // 직전 간격 계산
+    const intervalElem = document.getElementById('intervalText');
+    if (logs.length >= 2) {
+      const diffMs = new Date(logs[0]) - new Date(logs[1]);
+      const diffMin = Math.floor(diffMs / (1000 * 60));
+      const hours = Math.floor(diffMin / 60);
+      const mins = diffMin % 60;
+      intervalElem.innerHTML = `직전 흡연 후 <b>${hours > 0 ? hours + '시간 ' : ''}${mins}분</b> 만에 피움`;
+    } else if (logs.length === 1) {
+      intervalElem.textContent = `첫 번째 기록 완료 (${formatTime(logs[0])})`;
+    } else {
+      intervalElem.textContent = '아직 기록이 없습니다.';
+    }
+
+    // 최근 목록 갱신
+    const logList = document.getElementById('logList');
+    logList.innerHTML = logs.slice(0, 15).map((l, index) => {
+      let intervalText = '';
+      if (logs[index + 1]) {
+        const diffMs = new Date(l) - new Date(logs[index + 1]);
+        const diffMin = Math.floor(diffMs / (1000 * 60));
+        const h = Math.floor(diffMin / 60);
+        const m = diffMin % 60;
+        intervalText = `(${h > 0 ? h + '시간 ' : ''}${m}분 간격)`;
+      }
+      return `<div class="log-item"><span>${formatTime(l)}</span><span style="color:#888;">${intervalText}</span></div>`;
+    }).join('');
+  }
+
+  function clearData() {
+    if (confirm('모든 흡연 기록을 삭제하시겠습니까?')) {
+      localStorage.removeItem('smoking_logs');
+      updateUI();
+    }
+  }
+
+  updateUI();
+</script>
+
+</body>
+</html>
