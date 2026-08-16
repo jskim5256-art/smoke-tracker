@@ -8,16 +8,22 @@
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f6f8; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
     .card { background: white; border-radius: 16px; padding: 24px; width: 100%; max-width: 400px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); text-align: center; box-sizing: border-box; }
     h1 { font-size: 20px; margin-top: 0; color: #333; }
-    .record-btn { background: #ff4757; color: white; border: none; width: 140px; height: 140px; border-radius: 50%; font-size: 18px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 16px rgba(255, 71, 87, 0.4); margin: 20px 0; transition: transform 0.1s; }
+    .record-btn { background: #ff4757; color: white; border: none; width: 140px; height: 140px; border-radius: 50%; font-size: 18px; font-weight: bold; cursor: pointer; box-shadow: 0 6px 16px rgba(255, 71, 87, 0.4); margin: 16px 0 10px 0; transition: transform 0.1s; }
     .record-btn:active { transform: scale(0.95); }
-    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
+    .undo-btn { background: #f1f2f6; border: 1px solid #ced6e0; color: #57606f; border-radius: 8px; padding: 6px 14px; font-size: 12px; font-weight: bold; cursor: pointer; margin-bottom: 16px; }
+    .undo-btn:active { background: #dfe4ea; }
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
     .stat-box { background: #f8f9fa; border-radius: 12px; padding: 12px; text-align: center; }
     .stat-label { font-size: 13px; color: #666; margin-bottom: 4px; }
     .stat-value { font-size: 20px; font-weight: bold; color: #1e90ff; }
-    .interval-box { background: #eef2ff; border-radius: 12px; padding: 14px; margin-bottom: 20px; font-size: 14px; color: #4338ca; }
-    .log-list { text-align: left; max-height: 180px; overflow-y: auto; border-top: 1px solid #eee; padding-top: 12px; font-size: 13px; color: #555; }
-    .log-item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f0f0f0; }
-    .btn-clear { background: none; border: none; color: #999; font-size: 12px; margin-top: 15px; cursor: pointer; text-decoration: underline; }
+    .interval-box { background: #eef2ff; border-radius: 12px; padding: 14px; margin-bottom: 16px; font-size: 14px; color: #4338ca; }
+    .log-list { text-align: left; max-height: 200px; overflow-y: auto; border-top: 1px solid #eee; padding-top: 10px; font-size: 13px; color: #555; }
+    .log-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
+    .log-info { display: flex; flex-direction: column; }
+    .log-time { font-weight: 500; color: #333; }
+    .log-interval { font-size: 11px; color: #888; margin-top: 2px; }
+    .item-del-btn { background: #ffeaa7; border: none; color: #d63031; font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+    .btn-clear { background: none; border: none; color: #999; font-size: 12px; margin-top: 20px; cursor: pointer; text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -26,6 +32,9 @@
   <h1>흡연 기록기</h1>
   
   <button class="record-btn" onclick="addRecord()">지금 피움</button>
+  <div>
+    <button class="undo-btn" onclick="undoLast()">↩ 직전 기록 취소</button>
+  </div>
 
   <div class="interval-box" id="intervalText">마지막 기록 없음</div>
 
@@ -40,7 +49,7 @@
     </div>
   </div>
 
-  <div style="font-size: 14px; font-weight: bold; text-align: left; margin-bottom: 8px;">최근 기록</div>
+  <div style="font-size: 14px; font-weight: bold; text-align: left; margin-bottom: 8px;">최근 기록 목록</div>
   <div class="log-list" id="logList"></div>
 
   <button class="btn-clear" onclick="clearData()">전체 데이터 초기화</button>
@@ -63,6 +72,31 @@
     updateUI();
   }
 
+  // 직전 기록 1개 취소
+  function undoLast() {
+    const logs = getLogs();
+    if (logs.length === 0) {
+      alert('취소할 기록이 없습니다.');
+      return;
+    }
+    if (confirm('방금 등록된 마지막 기록을 삭제하시겠습니까?')) {
+      logs.shift();
+      saveLogs(logs);
+      updateUI();
+    }
+  }
+
+  // 특정 항목 개별 삭제
+  function deleteItem(index) {
+    const logs = getLogs();
+    const targetDate = formatTime(logs[index]);
+    if (confirm(`${targetDate} 기록을 삭제하시겠습니까?`)) {
+      logs.splice(index, 1);
+      saveLogs(logs);
+      updateUI();
+    }
+  }
+
   function formatTime(dateStr) {
     const d = new Date(dateStr);
     const month = (d.getMonth() + 1).toString().padStart(2, '0');
@@ -75,12 +109,28 @@
   function updateUI() {
     const logs = getLogs();
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
-    const monthStr = now.toISOString().slice(0, 7);
+    
+    // 로컬 타임존 기준 오늘/이번달 필터
+    const year = now.getFullYear();
+    const month = (now.getMonth() + 1).toString().padStart(2, '0');
+    const date = now.getDate().toString().padStart(2, '0');
+    const todayPrefix = `${year}-${month}-${date}`;
+    const monthPrefix = `${year}-${month}`;
 
-    // 오늘 / 이번 달 통계
-    const todayLogs = logs.filter(l => l.startsWith(todayStr));
-    const monthLogs = logs.filter(l => l.startsWith(monthStr));
+    const todayLogs = logs.filter(l => {
+      const d = new Date(l);
+      const logYear = d.getFullYear();
+      const logMonth = (d.getMonth() + 1).toString().padStart(2, '0');
+      const logDate = d.getDate().toString().padStart(2, '0');
+      return `${logYear}-${logMonth}-${logDate}` === todayPrefix;
+    });
+
+    const monthLogs = logs.filter(l => {
+      const d = new Date(l);
+      const logYear = d.getFullYear();
+      const logMonth = (d.getMonth() + 1).toString().padStart(2, '0');
+      return `${logYear}-${logMonth}` === monthPrefix;
+    });
 
     document.getElementById('todayCount').textContent = todayLogs.length;
     document.getElementById('monthCount').textContent = monthLogs.length;
@@ -99,9 +149,14 @@
       intervalElem.textContent = '아직 기록이 없습니다.';
     }
 
-    // 최근 목록 갱신
+    // 최근 목록 갱신 및 개별 삭제 버튼 렌더링
     const logList = document.getElementById('logList');
-    logList.innerHTML = logs.slice(0, 15).map((l, index) => {
+    if (logs.length === 0) {
+      logList.innerHTML = '<div style="text-align:center; color:#aaa; padding:15px 0;">기록이 없습니다.</div>';
+      return;
+    }
+
+    logList.innerHTML = logs.slice(0, 20).map((l, index) => {
       let intervalText = '';
       if (logs[index + 1]) {
         const diffMs = new Date(l) - new Date(logs[index + 1]);
@@ -109,13 +164,24 @@
         const h = Math.floor(diffMin / 60);
         const m = diffMin % 60;
         intervalText = `(${h > 0 ? h + '시간 ' : ''}${m}분 간격)`;
+      } else {
+        intervalText = '(첫 기록)';
       }
-      return `<div class="log-item"><span>${formatTime(l)}</span><span style="color:#888;">${intervalText}</span></div>`;
+
+      return `
+        <div class="log-item">
+          <div class="log-info">
+            <span class="log-time">${formatTime(l)}</span>
+            <span class="log-interval">${intervalText}</span>
+          </div>
+          <button class="item-del-btn" onclick="deleteItem(${index})">삭제</button>
+        </div>
+      `;
     }).join('');
   }
 
   function clearData() {
-    if (confirm('모든 흡연 기록을 삭제하시겠습니까?')) {
+    if (confirm('모든 흡연 기록을 완전히 삭제하시겠습니까?\n삭제된 데이터는 복구할 수 없습니다.')) {
       localStorage.removeItem('smoking_logs');
       updateUI();
     }
